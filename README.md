@@ -76,6 +76,23 @@ The hosted page replays alerts captured from the full system (FastAPI, Redis, Pi
 
 Trained on the [Credit Card Fraud Detection dataset](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) (ULB, via Kaggle): 280K+ anonymized transactions, about 0.17% fraud. On the held-out test set the model reaches about 92% recall and about 6% precision for the fraud class. That is the expected trade-off at this class imbalance with balanced weights. The model is a deliberately simple baseline, and the engineering effort in this project is in the system around it.
 
+## Measured Performance
+
+Measured on a laptop running the Docker stack locally, with Pinecone and Groq reached over a home internet connection. These are single runs, so treat them as indicative and not a benchmark.
+
+| Scenario | `/predict` response time |
+|---|---|
+| New fraud pattern (cache miss: Pinecone search + LLM explanation) | about 1.9 s |
+| Repeated pattern (cache hit) | about 15 to 25 ms |
+
+The alert is published to the WebSocket before `/predict` returns, so connected clients receive it at essentially the same moment as the HTTP response. Browser rendering time is not included.
+
+Rate limits are enforced per tenant and stored in Redis. With the demo limits (10 requests per minute for one tenant, 5 for the other), the sixth rapid request to the 5-per-minute tenant returns `429`, verified by sending 8 requests in quick succession.
+
+To reproduce the latency numbers, run `docker exec redis-fraud redis-cli FLUSHALL`, then `python measure_latency.py` once for a miss and again for a hit.
+
+
+
 ## Setup
 
 ### Prerequisites
@@ -189,6 +206,7 @@ The tests cover the health check and authentication behavior. They run automatic
 - **Fixed-window rate limits.** A burst across a window boundary can briefly exceed a tenant's limit.
 - **Anonymized features.** Most model inputs are PCA components (V1 to V28), so explanations can point to which features deviate but not what they mean in business terms.
 - - **Replay-only hosted demo.** The public link is a static replay of captured alerts. The full backend runs locally via Docker Compose.
+
 
 ## Future Improvements
 
