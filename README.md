@@ -92,6 +92,41 @@ Rate limits are enforced per tenant and stored in Redis. With the demo limits (1
 To reproduce the latency numbers, run `docker exec redis-fraud redis-cli FLUSHALL`, then `python measure_latency.py` once for a miss and again for a hit.
 
 
+## Cost Analysis (Illustrative)
+
+A fraud model's value depends on what mistakes cost, so `cost_analysis.py` compares review policies in dollars. **All cost figures are illustrative assumptions, not business data.**
+
+Assumptions: a manual review costs $5 per flagged transaction. A missed fraud costs the transaction's own amount plus $25 in handling. Reviewers catch every fraud they look at. The dataset does not state a currency, so amounts are treated as dollars. The threshold is tuned on one half of the test set and evaluated on the other half (28,481 transactions, 49 of them fraud).
+
+| Policy | Reviewed | Frauds caught | Illustrative cost |
+|---|---|---|---|
+| Review nothing | 0 | 0 of 49 | 6,212 |
+| Review everything | 28,481 | 49 of 49 | 142,405 |
+| Model at default 0.50 threshold | 735 | 47 of 49 | 3,757 |
+| Model at tuned threshold (about 0.9999) | 59 | 42 of 49 | 512 |
+
+Sensitivity to the assumed review cost (held-out half):
+
+| Review cost | Review nothing | Review everything | Tuned model | Saving vs cheapest baseline |
+|---|---|---|---|---|
+| 1 | 6,212 | 28,481 | 422 | 93.2% |
+| 5 | 6,212 | 142,405 | 512 | 91.8% |
+| 20 | 6,212 | 569,620 | 1,368 | 78.0% |
+
+What it shows:
+
+- Raising the threshold from 0.50 to about 0.9999 cuts reviews from 735 to 59 and lifts precision from about 6% to about 71%. Recall falls from about 96% to about 86% on this split. Expected cost drops about 86% versus the default threshold and about 92% versus reviewing nothing.
+- The tuned model beat both baselines at every review cost tested.
+- Reviewing everything is far more expensive under any realistic review fee.
+
+Caveats:
+
+- The evaluation half has only 49 fraud cases and comes from a single random split, so treat the percentages as indicative.
+- Results depend on the assumed costs. The absolute savings are small and should not be extrapolated.
+- The deployed API still uses the default 0.50 threshold. A threshold near 0.9999 sits at the extreme of this model's scores, so it is sensitive. A production system would calibrate probabilities first.
+
+To reproduce, run `python cost_analysis.py` (needs `creditcard.csv`, `model.pkl` and `scaler.pkl`).
+
 
 ## Setup
 
